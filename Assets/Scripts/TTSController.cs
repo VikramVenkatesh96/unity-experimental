@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using TMPro;
 using UnityEngine;
@@ -9,9 +10,22 @@ using UnityEngine.UI;
 [RequireComponent(typeof(AudioSource))]
 public class TTSController : MonoBehaviour
 {
-    [Header("TTS Provider")]
-    [Tooltip("Assign any TTSProvider subclass on this GameObject (e.g. ChariotTTSProvider).")]
-    [SerializeField] private TTSProvider ttsProvider;
+    [Serializable]
+    public class ProviderConfig
+    {
+        [Tooltip("Label shown in the provider dropdown.")]
+        public string displayName;
+        [Tooltip("The TTSProvider component for this entry.")]
+        public TTSProvider provider;
+        [Tooltip("UI GameObjects in the Mid Horizontal Pane that belong to this provider. " +
+                 "They are shown when this provider is selected and hidden otherwise.")]
+        public GameObject[] uiElements;
+    }
+
+    [Header("TTS Providers")]
+    [Tooltip("One entry per provider. Order determines dropdown order.")]
+    [SerializeField] private List<ProviderConfig> providers = new List<ProviderConfig>();
+    [SerializeField] private TMP_Dropdown providerDropdown;
 
     [Header("UI")]
     [SerializeField] private TMP_InputField inputField;
@@ -22,6 +36,7 @@ public class TTSController : MonoBehaviour
 
     private static readonly WaitForSeconds StatusHideDuration = new WaitForSeconds(5f);
 
+    private TTSProvider ttsProvider;
     private AudioSource audioSource;
     private byte[] lastAudioBytes;
     private string tempAudioPath;
@@ -31,19 +46,58 @@ public class TTSController : MonoBehaviour
         audioSource = GetComponent<AudioSource>();
         tempAudioPath = Path.Combine(Application.temporaryCachePath, "tts_last");
 
-        speakButton.onClick.AddListener(OnSpeak);
-        playButton.onClick.AddListener(() => { if (audioSource.clip) audioSource.Play(); });
-        saveButton.onClick.AddListener(OnSave);
+        if (speakButton != null) speakButton.onClick.AddListener(OnSpeak);
+        if (playButton  != null) playButton.onClick.AddListener(() => { if (audioSource.clip) audioSource.Play(); });
+        if (saveButton  != null) saveButton.onClick.AddListener(OnSave);
 
-        playButton.interactable = false;
-        saveButton.interactable = false;
+        if (playButton != null) playButton.interactable = false;
+        if (saveButton != null) saveButton.interactable = false;
+
+        PopulateProviderDropdown();
+    }
+
+    private void PopulateProviderDropdown()
+    {
+        if (providerDropdown == null || providers.Count == 0) return;
+
+        providerDropdown.ClearOptions();
+        var options = new List<string>();
+        foreach (var p in providers) options.Add(p.displayName);
+        providerDropdown.AddOptions(options);
+
+        providerDropdown.onValueChanged.AddListener(OnProviderChanged);
+        OnProviderChanged(providerDropdown.value);
+    }
+
+    private void OnProviderChanged(int index)
+    {
+        // Deactivate all provider GameObjects and hide their UI elements.
+        foreach (var p in providers)
+        {
+            if (p.provider != null) p.provider.gameObject.SetActive(false);
+            foreach (var obj in p.uiElements)
+                if (obj != null) obj.SetActive(false);
+        }
+
+        if (index < 0 || index >= providers.Count) return;
+
+        var selected = providers[index];
+
+        // Activate the selected provider's GameObject (triggers Awake on first activation,
+        // which populates that provider's own dropdowns).
+        if (selected.provider != null) selected.provider.gameObject.SetActive(true);
+        ttsProvider = selected.provider;
+
+        // Show only this provider's UI elements.
+        foreach (var obj in selected.uiElements)
+            if (obj != null) obj.SetActive(true);
     }
 
     private void OnSpeak()
     {
-        string text = inputField.text.Trim();
+        string text = inputField != null ? inputField.text.Trim() : "";
 
-        if (ttsProvider == null) { SetStatus("No TTS provider assigned."); return; }
+        if (ttsProvider == null) { SetStatus("No TTS provider selected."); return; }
         if (string.IsNullOrEmpty(text)) { SetStatus("Type something first."); return; }
         if (text.Length > ttsProvider.MaxCharacters)
         {
@@ -56,25 +110,25 @@ public class TTSController : MonoBehaviour
 
     private IEnumerator SpeakRoutine(string text)
     {
-        speakButton.interactable = false;
+        if (speakButton != null) speakButton.interactable = false;
         SetStatus("Generating...");
 
-        byte[] wavBytes = null;
+        byte[] audioBytes = null;
         string errorMsg = null;
 
         yield return ttsProvider.Synthesize(
             text,
-            onSuccess: b => wavBytes = b,
+            onSuccess: b => audioBytes = b,
             onError:   e => errorMsg = e);
 
         if (errorMsg != null)
         {
             SetStatus(errorMsg);
-            speakButton.interactable = true;
+            if (speakButton != null) speakButton.interactable = true;
             yield break;
         }
 
-        lastAudioBytes = wavBytes;
+        lastAudioBytes = audioBytes;
         string filePath = tempAudioPath + "." + ttsProvider.FileExtension;
         File.WriteAllBytes(filePath, lastAudioBytes);
 
@@ -90,13 +144,13 @@ public class TTSController : MonoBehaviour
             {
                 audioSource.clip = DownloadHandlerAudioClip.GetContent(load);
                 audioSource.Play();
-                playButton.interactable = true;
-                saveButton.interactable = true;
+                if (playButton != null) playButton.interactable = true;
+                if (saveButton != null) saveButton.interactable = true;
                 SetStatus($"Playing ({audioSource.clip.length:0.0}s).");
             }
         }
 
-        speakButton.interactable = true;
+        if (speakButton != null) speakButton.interactable = true;
     }
 
     private void OnSave()
@@ -111,8 +165,8 @@ public class TTSController : MonoBehaviour
 
     private void SetStatus(string msg)
     {
-        if (statusText) statusText.text = msg;
-        statusText.gameObject.SetActive(true);
+        if (statusText != null) statusText.text = msg;
+        if (statusText != null) statusText.gameObject.SetActive(true);
         Debug.Log("[TTSController] " + msg);
         StartCoroutine(HideStatusAfterDelay());
     }
@@ -120,6 +174,6 @@ public class TTSController : MonoBehaviour
     private IEnumerator HideStatusAfterDelay()
     {
         yield return StatusHideDuration;
-        statusText.gameObject.SetActive(false);
+        if (statusText != null) statusText.gameObject.SetActive(false);
     }
 }

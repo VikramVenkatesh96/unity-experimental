@@ -8,8 +8,6 @@ using UnityEngine.UI;
 public class ChariotTTSProvider : TTSProvider
 {
     [Header("Chariot API")]
-    [Tooltip("POC only — proxy through your own server before shipping.")]
-    [SerializeField] private string apiKey = "sk_chariot_TuV5mS6790CwCzx2YfpGdy2CnIInVKdjXGCmDxto";
     [Tooltip("chariot-v0 (max 700 chars, speed 1.0 only) or chariot-multilingual-v1 (max 1000 chars)")]
     [SerializeField] private string modelType = "chariot-v0";
     [Range(0.5f, 2f)] [SerializeField] private float speed = 1f;
@@ -63,6 +61,13 @@ public class ChariotTTSProvider : TTSProvider
 
     public override IEnumerator Synthesize(string text, System.Action<byte[]> onSuccess, System.Action<string> onError)
     {
+        string apiKey = ApiKeyStore.Get(ApiKeyStore.KeyChariot);
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            onError?.Invoke("Chariot API key not set. Open Tools > TTS > API Key Setup.");
+            yield break;
+        }
+
         string voiceId = GetSelectedVoiceId();
         if (string.IsNullOrEmpty(voiceId))
         {

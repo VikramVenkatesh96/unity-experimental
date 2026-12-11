@@ -9,10 +9,6 @@ using UnityEngine.UI;
 
 public class GoogleTTSProvider : TTSProvider
 {
-    [Header("Google Cloud TTS API")]
-    [Tooltip("POC only — proxy through your own server before shipping.")]
-    [SerializeField] private string apiKey = "AIzaSyANq0Dm41pKV2BZ-SubzGrCjlkkj9cGU-Y  ";
-
     [Header("Voice Selection UI")]
     [SerializeField] private TMP_Dropdown voiceDropdown;
     [Tooltip("Row/panel containing the custom voice name input. Hidden unless 'Custom' is selected.")]
@@ -76,9 +72,10 @@ public class GoogleTTSProvider : TTSProvider
 
     public override IEnumerator Synthesize(string text, Action<byte[]> onSuccess, Action<string> onError)
     {
+        string apiKey = ApiKeyStore.Get(ApiKeyStore.KeyGoogle);
         if (string.IsNullOrEmpty(apiKey))
         {
-            onError?.Invoke("Google TTS API key is not set.");
+            onError?.Invoke("Google TTS API key not set. Open Tools > TTS > API Key Setup.");
             yield break;
         }
 
