@@ -39,6 +39,8 @@ public class SimpleNetTest : MonoBehaviour
         {
             if (GUI.Button(new Rect(10, 10, 150, 40), "Start Host"))
             {
+                var transport = NetworkManager.Singleton.GetComponent<Unity.Netcode.Transports.UTP.UnityTransport>();
+                transport.SetConnectionData("0.0.0.0", 7777);
                 NetworkManager.Singleton.StartHost();
             }
 
